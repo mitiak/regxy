@@ -1,0 +1,10 @@
+{
+  "source_type": "notebook",
+  "locator_type": "filesystem",
+  "location": "examples/notebooks/sample.ipynb",
+  "patterns": [
+    "import\\s+\\w+",
+    "secret_key\\s*=\\s*\"[^\"]+\""
+  ],
+  "encoding": "utf-8"
+}

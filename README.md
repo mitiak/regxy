@@ -48,6 +48,24 @@ Expected response:
 - Website: `examples/website/index.html`
 - Source code: `examples/source/sample.py`
 - Notebook: `examples/notebooks/sample.ipynb`
+- Swagger JSON payloads: `examples/swagger-inputs/*.json`
+
+## Swagger request JSONs (ready to paste)
+
+Open Swagger UI at `http://127.0.0.1:8000/docs`, expand `POST /api/v1/scans`, click **Try it out**, then paste one of these files into the request body:
+
+- `examples/swagger-inputs/website_http.json`
+- `examples/swagger-inputs/source_filesystem.json`
+- `examples/swagger-inputs/source_http.json`
+- `examples/swagger-inputs/notebook_filesystem.json`
+- `examples/swagger-inputs/notebook_http.json`
+
+Quick copy examples:
+
+```bash
+cat examples/swagger-inputs/website_http.json
+cat examples/swagger-inputs/source_filesystem.json
+```
 
 ## Start local static server for HTTP demos
 

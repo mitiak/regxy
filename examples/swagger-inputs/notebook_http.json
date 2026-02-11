@@ -1,0 +1,12 @@
+{
+  "source_type": "notebook",
+  "locator_type": "http",
+  "location": "http://127.0.0.1:9000/notebooks/sample.ipynb",
+  "patterns": [
+    "import\\s+\\w+",
+    "KEY-[0-9]+"
+  ],
+  "headers": {
+    "X-Demo-Request": "notebook-http"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "source_type": "website",
+  "locator_type": "http",
+  "location": "http://127.0.0.1:9000/website/index.html",
+  "patterns": [
+    "href=\"[^\"]+\""
+  ],
+  "headers": {
+    "X-Demo-Request": "website-scan"
+  }
+}

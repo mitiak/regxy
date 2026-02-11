@@ -1,0 +1,12 @@
+{
+  "source_type": "source_code",
+  "locator_type": "http",
+  "location": "http://127.0.0.1:9000/source/sample.py",
+  "patterns": [
+    "import\\s+\\w+"
+  ],
+  "headers": {
+    "Authorization": "Bearer demo-token",
+    "X-Forwarded-For": "455.455.455.455"
+  }
+}

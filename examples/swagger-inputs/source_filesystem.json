@@ -1,0 +1,9 @@
+{
+  "source_type": "source_code",
+  "locator_type": "filesystem",
+  "location": "examples/source/sample.py",
+  "patterns": [
+    "import\\s+\\w+"
+  ],
+  "encoding": "utf-8"
+}
