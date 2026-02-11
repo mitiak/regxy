@@ -43,6 +43,17 @@ Expected response:
 {"status":"ok"}
 ```
 
+## Auth and tenant isolation
+
+All `/api/v1/scans` endpoints require `X-API-Key`.
+
+Demo keys seeded by default:
+
+- `demo-key-tenant-a`
+- `demo-key-tenant-b`
+
+Scans are isolated per tenant key. A tenant can only list its own scans.
+
 ## Demo data included
 
 - Website: `examples/website/index.html`
@@ -67,6 +78,8 @@ cat examples/swagger-inputs/website_http.json
 cat examples/swagger-inputs/source_filesystem.json
 ```
 
+In Swagger, also set header parameter `x-api-key` to one of the demo keys (for example `demo-key-tenant-a`) before executing.
+
 ## Start local static server for HTTP demos
 
 Run this in a second terminal (keep it running):
@@ -87,6 +100,7 @@ Detect all hyperlinks from HTML:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/scans \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
   -d '{
     "source_type": "website",
     "locator_type": "http",
@@ -103,6 +117,7 @@ Detect `import` statements in local source code:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/scans \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
   -d '{
     "source_type": "source_code",
     "locator_type": "filesystem",
@@ -119,6 +134,7 @@ Same source, fetched via HTTP with custom headers:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/scans \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
   -d '{
     "source_type": "source_code",
     "locator_type": "http",
@@ -138,6 +154,7 @@ Scan only notebook code-cell `source` fields:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/scans \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
   -d '{
     "source_type": "notebook",
     "locator_type": "filesystem",
@@ -154,6 +171,7 @@ Notebook fetched from HTTP:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/scans \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
   -d '{
     "source_type": "notebook",
     "locator_type": "http",
@@ -170,6 +188,7 @@ If your shell command gets broken by escaping, send the JSON via heredoc:
 ```bash
 cat <<'JSON' | curl -X POST "http://127.0.0.1:8000/api/v1/scans" \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
   --data-binary @-
 {
   "source_type": "website",

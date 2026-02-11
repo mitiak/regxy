@@ -6,15 +6,17 @@ from regex_engine_app.db.database import get_connection
 logger = logging.getLogger(__name__)
 
 
-def create_scan(source_type: str, locator_type: str, location: str, status: str) -> tuple[int, datetime]:
+def create_scan(
+    tenant_id: int, source_type: str, locator_type: str, location: str, status: str
+) -> tuple[int, datetime]:
     logger.info("Creating scan record", extra={"source_type": source_type, "location": location})
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO scans (source_type, locator_type, location, status)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO scans (tenant_id, source_type, locator_type, location, status)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (source_type, locator_type, location, status),
+            (tenant_id, source_type, locator_type, location, status),
         )
         scan_id = int(cursor.lastrowid)
         row = conn.execute("SELECT created_at FROM scans WHERE id = ?", (scan_id,)).fetchone()
@@ -43,23 +45,28 @@ def update_scan_status(scan_id: int, status: str) -> None:
         conn.execute("UPDATE scans SET status = ? WHERE id = ?", (status, scan_id))
 
 
-def get_all_scans_with_matches() -> list[dict[str, object]]:
-    logger.info("Fetching all scans with matches")
+def get_all_scans_with_matches(tenant_id: int) -> list[dict[str, object]]:
+    logger.info("Fetching tenant scans with matches", extra={"tenant_id": tenant_id})
     with get_connection() as conn:
         scan_rows = conn.execute(
             """
             SELECT id, source_type, locator_type, location, status, created_at
             FROM scans
+            WHERE tenant_id = ?
             ORDER BY id DESC
-            """
+            """,
+            (tenant_id,),
         ).fetchall()
 
         matches_rows = conn.execute(
             """
-            SELECT scan_id, pattern, matched_text
+            SELECT matches.scan_id, matches.pattern, matches.matched_text
             FROM matches
-            ORDER BY id ASC
-            """
+            JOIN scans ON scans.id = matches.scan_id
+            WHERE scans.tenant_id = ?
+            ORDER BY matches.id ASC
+            """,
+            (tenant_id,),
         ).fetchall()
 
     matches_by_scan_id: dict[int, list[dict[str, str]]] = {}
@@ -84,3 +91,19 @@ def get_all_scans_with_matches() -> list[dict[str, object]]:
             }
         )
     return scans
+
+
+def resolve_tenant_by_api_key(api_key: str) -> dict[str, object] | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT tenants.id AS tenant_id, tenants.name AS tenant_name
+            FROM api_keys
+            JOIN tenants ON tenants.id = api_keys.tenant_id
+            WHERE api_keys.api_key = ?
+            """,
+            (api_key,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"tenant_id": int(row["tenant_id"]), "tenant_name": row["tenant_name"]}

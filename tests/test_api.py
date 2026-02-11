@@ -4,6 +4,9 @@ from fastapi.testclient import TestClient
 
 from regex_engine_app.main import create_app
 
+TENANT_A_HEADERS = {"X-API-Key": "demo-key-tenant-a"}
+TENANT_B_HEADERS = {"X-API-Key": "demo-key-tenant-b"}
+
 
 def test_health_endpoint() -> None:
     client = TestClient(create_app())
@@ -20,6 +23,7 @@ def test_scan_source_code_from_filesystem(tmp_path: Path) -> None:
     client = TestClient(create_app())
     response = client.post(
         "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
         json={
             "source_type": "source_code",
             "locator_type": "filesystem",
@@ -42,6 +46,7 @@ def test_list_scans_returns_scan_details(tmp_path: Path) -> None:
     client = TestClient(create_app())
     create_response = client.post(
         "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
         json={
             "source_type": "source_code",
             "locator_type": "filesystem",
@@ -53,7 +58,7 @@ def test_list_scans_returns_scan_details(tmp_path: Path) -> None:
     assert create_response.status_code == 200
     created_scan = create_response.json()
 
-    list_response = client.get("/api/v1/scans")
+    list_response = client.get("/api/v1/scans", headers=TENANT_A_HEADERS)
     assert list_response.status_code == 200
 
     scans = list_response.json()
@@ -67,3 +72,66 @@ def test_list_scans_returns_scan_details(tmp_path: Path) -> None:
         {"pattern": r"import\s+\w+", "matched_text": "import os"},
         {"pattern": r"import\s+\w+", "matched_text": "import re"},
     ]
+
+
+def test_missing_api_key_rejected(tmp_path: Path) -> None:
+    source_file = tmp_path / "sample.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    response = client.post(
+        "/api/v1/scans",
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Missing X-API-Key header"
+
+
+def test_scan_list_is_tenant_isolated(tmp_path: Path) -> None:
+    tenant_a_file = tmp_path / "tenant_a.py"
+    tenant_a_file.write_text("import os\n", encoding="utf-8")
+    tenant_b_file = tmp_path / "tenant_b.py"
+    tenant_b_file.write_text("import re\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    response_a = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(tenant_a_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    response_b = client.post(
+        "/api/v1/scans",
+        headers=TENANT_B_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(tenant_b_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert response_a.status_code == 200
+    assert response_b.status_code == 200
+    scan_a = response_a.json()["scan_id"]
+    scan_b = response_b.json()["scan_id"]
+
+    list_a = client.get("/api/v1/scans", headers=TENANT_A_HEADERS)
+    list_b = client.get("/api/v1/scans", headers=TENANT_B_HEADERS)
+    assert list_a.status_code == 200
+    assert list_b.status_code == 200
+
+    ids_a = {item["scan_id"] for item in list_a.json()}
+    ids_b = {item["scan_id"] for item in list_b.json()}
+    assert scan_a in ids_a
+    assert scan_a not in ids_b
+    assert scan_b in ids_b
+    assert scan_b not in ids_a

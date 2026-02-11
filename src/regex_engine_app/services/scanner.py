@@ -48,7 +48,7 @@ def _find_matches(content: str, patterns: list[str]) -> dict[str, list[str]]:
     return result
 
 
-def run_scan(request: ScanRequest) -> tuple[int, str, list[str], object]:
+def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str], object]:
     logger.info(
         "Running scan",
         extra={
@@ -59,6 +59,7 @@ def run_scan(request: ScanRequest) -> tuple[int, str, list[str], object]:
     )
 
     scan_id, created_at = create_scan(
+        tenant_id=tenant_id,
         source_type=request.source_type,
         locator_type=request.locator_type,
         location=request.location,
@@ -83,6 +84,6 @@ def run_scan(request: ScanRequest) -> tuple[int, str, list[str], object]:
         raise
 
 
-def list_scans_details() -> list[dict[str, object]]:
-    logger.info("Listing scans details")
-    return get_all_scans_with_matches()
+def list_scans_details(tenant_id: int) -> list[dict[str, object]]:
+    logger.info("Listing scans details", extra={"tenant_id": tenant_id})
+    return get_all_scans_with_matches(tenant_id=tenant_id)
