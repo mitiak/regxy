@@ -9,16 +9,18 @@ from regex_engine_app.api.routes import router
 from regex_engine_app.core.logging_config import configure_logging
 from regex_engine_app.core.metrics import metrics_registry
 from regex_engine_app.core.request_context import request_id_ctx_var
+from regex_engine_app.core.settings import get_settings
 from regex_engine_app.db.database import init_db
 
 logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
+    settings = get_settings()
     configure_logging()
     init_db()
 
-    app = FastAPI(title="Regex Engine API", version="0.1.0")
+    app = FastAPI(title=settings.app_title, version=settings.app_version)
 
     @app.middleware("http")
     async def observability_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]

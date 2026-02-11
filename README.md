@@ -17,6 +17,32 @@ FastAPI web service that applies regex patterns on websites, source code, and no
 - Python 3.11+
 - `uv` installed
 
+## Config and environment management
+
+Runtime config is environment-driven via typed settings (`src/regex_engine_app/core/settings.py`).
+
+Supported variables:
+
+- `REGEX_ENGINE_APP_TITLE` (default: `Regex Engine API`)
+- `REGEX_ENGINE_APP_VERSION` (default: `0.1.0`)
+- `REGEX_ENGINE_DB_PATH` (default: `./regex_engine.db`)
+- `REGEX_ENGINE_LOG_LEVEL` (default: `INFO`)
+- `REGEX_ENGINE_HTTP_TIMEOUT_SECONDS` (default: `15.0`)
+- `REGEX_ENGINE_SEED_DEMO_TENANTS` (default: `true`)
+- `REGEX_ENGINE_TENANT_A_NAME` (default: `tenant-a`)
+- `REGEX_ENGINE_TENANT_A_API_KEY` (default: `demo-key-tenant-a`)
+- `REGEX_ENGINE_TENANT_B_NAME` (default: `tenant-b`)
+- `REGEX_ENGINE_TENANT_B_API_KEY` (default: `demo-key-tenant-b`)
+
+Example startup with overrides:
+
+```bash
+REGEX_ENGINE_DB_PATH=./data/regex.db \
+REGEX_ENGINE_LOG_LEVEL=DEBUG \
+REGEX_ENGINE_HTTP_TIMEOUT_SECONDS=8 \
+uv run uvicorn regex_engine_app.main:app --app-dir src --reload
+```
+
 ## Setup and run (command by command)
 
 1. Install dependencies and create virtual environment:

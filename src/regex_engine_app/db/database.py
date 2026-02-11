@@ -1,11 +1,9 @@
 import sqlite3
-from pathlib import Path
-
-DB_PATH = Path("./regex_engine.db")
+from regex_engine_app.core.settings import get_settings
 
 
 def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(get_settings().db_path)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -58,18 +56,22 @@ def _ensure_scans_tenant_column(conn: sqlite3.Connection) -> None:
 
 
 def _seed_demo_tenants(conn: sqlite3.Connection) -> None:
-    conn.execute("INSERT OR IGNORE INTO tenants (name) VALUES (?)", ("tenant-a",))
-    conn.execute("INSERT OR IGNORE INTO tenants (name) VALUES (?)", ("tenant-b",))
+    settings = get_settings()
+    if not settings.seed_demo_tenants:
+        return
 
-    tenant_a = conn.execute("SELECT id FROM tenants WHERE name = ?", ("tenant-a",)).fetchone()
-    tenant_b = conn.execute("SELECT id FROM tenants WHERE name = ?", ("tenant-b",)).fetchone()
+    conn.execute("INSERT OR IGNORE INTO tenants (name) VALUES (?)", (settings.tenant_a.name,))
+    conn.execute("INSERT OR IGNORE INTO tenants (name) VALUES (?)", (settings.tenant_b.name,))
+
+    tenant_a = conn.execute("SELECT id FROM tenants WHERE name = ?", (settings.tenant_a.name,)).fetchone()
+    tenant_b = conn.execute("SELECT id FROM tenants WHERE name = ?", (settings.tenant_b.name,)).fetchone()
     if tenant_a:
         conn.execute(
             "INSERT OR IGNORE INTO api_keys (tenant_id, api_key) VALUES (?, ?)",
-            (int(tenant_a["id"]), "demo-key-tenant-a"),
+            (int(tenant_a["id"]), settings.tenant_a.api_key),
         )
     if tenant_b:
         conn.execute(
             "INSERT OR IGNORE INTO api_keys (tenant_id, api_key) VALUES (?, ?)",
-            (int(tenant_b["id"]), "demo-key-tenant-b"),
+            (int(tenant_b["id"]), settings.tenant_b.api_key),
         )

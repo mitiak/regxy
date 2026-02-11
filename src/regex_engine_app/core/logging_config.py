@@ -3,6 +3,7 @@ import logging
 from datetime import datetime, timezone
 
 from regex_engine_app.core.request_context import request_id_ctx_var
+from regex_engine_app.core.settings import get_settings
 
 _RESERVED_ATTRS = {
     "name",
@@ -54,8 +55,9 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging() -> None:
+    settings = get_settings()
     root = logging.getLogger()
-    root.setLevel(logging.INFO)
+    root.setLevel(getattr(logging, settings.log_level, logging.INFO))
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     handler.addFilter(RequestIdFilter())
