@@ -61,7 +61,7 @@ def test_list_scans_returns_scan_details(tmp_path: Path) -> None:
     list_response = client.get("/api/v1/scans", headers=TENANT_A_HEADERS)
     assert list_response.status_code == 200
 
-    scans = list_response.json()
+    scans = list_response.json()["items"]
     matched_scan = next(scan for scan in scans if scan["scan_id"] == created_scan["scan_id"])
 
     assert matched_scan["source_type"] == "source_code"
@@ -129,8 +129,8 @@ def test_scan_list_is_tenant_isolated(tmp_path: Path) -> None:
     assert list_a.status_code == 200
     assert list_b.status_code == 200
 
-    ids_a = {item["scan_id"] for item in list_a.json()}
-    ids_b = {item["scan_id"] for item in list_b.json()}
+    ids_a = {item["scan_id"] for item in list_a.json()["items"]}
+    ids_b = {item["scan_id"] for item in list_b.json()["items"]}
     assert scan_a in ids_a
     assert scan_a not in ids_b
     assert scan_b in ids_b
@@ -184,3 +184,63 @@ def test_get_scan_by_id_is_tenant_isolated(tmp_path: Path) -> None:
     get_response = client.get(f"/api/v1/scans/{scan_id}", headers=TENANT_B_HEADERS)
     assert get_response.status_code == 404
     assert get_response.json()["detail"] == "scan not found"
+
+
+def test_list_scans_supports_pagination_and_filters(tmp_path: Path) -> None:
+    file1 = tmp_path / "ok_1.py"
+    file1.write_text("import os\n", encoding="utf-8")
+    file2 = tmp_path / "ok_2.py"
+    file2.write_text("import re\n", encoding="utf-8")
+    file3 = tmp_path / "bad.py"
+    file3.write_text("import json\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    r1 = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(file1),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    r2 = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(file2),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    r3 = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(file3),
+            "patterns": ["("],
+        },
+    )
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 400
+
+    page_1 = client.get("/api/v1/scans?limit=1&offset=0", headers=TENANT_A_HEADERS)
+    page_2 = client.get("/api/v1/scans?limit=1&offset=1", headers=TENANT_A_HEADERS)
+    assert page_1.status_code == 200
+    assert page_2.status_code == 200
+    assert page_1.json()["limit"] == 1
+    assert page_1.json()["offset"] == 0
+    assert page_1.json()["total"] >= 3
+    assert len(page_1.json()["items"]) == 1
+    assert len(page_2.json()["items"]) == 1
+    assert page_1.json()["items"][0]["scan_id"] != page_2.json()["items"][0]["scan_id"]
+
+    failed_only = client.get("/api/v1/scans?status=failed", headers=TENANT_A_HEADERS)
+    assert failed_only.status_code == 200
+    assert len(failed_only.json()["items"]) >= 1
+    assert all(item["status"] == "failed" for item in failed_only.json()["items"])

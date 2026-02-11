@@ -47,3 +47,10 @@ class ScanDetailResponse(BaseModel):
     status: str
     created_at: datetime
     matches: list[MatchDetail]
+
+
+class ScanListResponse(BaseModel):
+    items: list[ScanDetailResponse]
+    total: int
+    limit: int
+    offset: int

@@ -209,10 +209,35 @@ Each scan returns:
 - `matches` (all matched text)
 - source metadata (`source_type`, `locator_type`, `location`)
 
+`GET /api/v1/scans` returns:
+
+- `items` (array of scan details)
+- `total` (total count before pagination)
+- `limit`
+- `offset`
+
 Fetch all scans for the authenticated tenant:
 
 ```bash
 curl http://127.0.0.1:8000/api/v1/scans \
+  -H "X-API-Key: demo-key-tenant-a"
+```
+
+Pagination and filtering are supported on `GET /api/v1/scans`:
+
+- `limit` (1-100, default `20`)
+- `offset` (default `0`)
+- `status` (`started`, `completed`, `failed`)
+- `source_type` (`website`, `source_code`, `notebook`)
+- `locator_type` (`http`, `filesystem`)
+- `created_from` / `created_to` (ISO datetime)
+- `sort_by` (`created_at`, `id`)
+- `sort_order` (`asc`, `desc`)
+
+Example with filters:
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/scans?status=completed&source_type=source_code&limit=10&offset=0&sort_by=created_at&sort_order=desc" \
   -H "X-API-Key: demo-key-tenant-a"
 ```
 

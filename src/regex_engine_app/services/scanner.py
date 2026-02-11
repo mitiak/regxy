@@ -7,9 +7,9 @@ from regex_engine_app.adapters.notebook_parser import extract_notebook_sources
 from regex_engine_app.api.schemas import LocatorType, ScanRequest, SourceType
 from regex_engine_app.db.repository import (
     create_scan,
-    get_all_scans_with_matches,
     get_scan_with_matches,
     insert_matches,
+    query_scans_with_matches,
     update_scan_status,
 )
 
@@ -85,9 +85,31 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
         raise
 
 
-def list_scans_details(tenant_id: int) -> list[dict[str, object]]:
+def list_scans_details(
+    tenant_id: int,
+    limit: int,
+    offset: int,
+    status: str | None = None,
+    source_type: str | None = None,
+    locator_type: str | None = None,
+    created_from: str | None = None,
+    created_to: str | None = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+) -> dict[str, object]:
     logger.info("Listing scans details", extra={"tenant_id": tenant_id})
-    return get_all_scans_with_matches(tenant_id=tenant_id)
+    return query_scans_with_matches(
+        tenant_id=tenant_id,
+        limit=limit,
+        offset=offset,
+        status=status,
+        source_type=source_type,
+        locator_type=locator_type,
+        created_from=created_from,
+        created_to=created_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
 
 
 def get_scan_details(tenant_id: int, scan_id: int) -> dict[str, object] | None:

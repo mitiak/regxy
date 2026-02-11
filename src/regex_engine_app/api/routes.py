@@ -1,7 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from regex_engine_app.api.auth import TenantContext, get_tenant_context
-from regex_engine_app.api.schemas import ScanDetailResponse, ScanRequest, ScanResponse
+from regex_engine_app.api.schemas import (
+    LocatorType,
+    ScanDetailResponse,
+    ScanListResponse,
+    ScanRequest,
+    ScanResponse,
+    SourceType,
+)
 from regex_engine_app.services.scanner import (
     ScanValidationError,
     get_scan_details,
@@ -39,12 +49,37 @@ def scan(
     )
 
 
-@router.get("/scans", response_model=list[ScanDetailResponse])
-def list_scans(tenant: TenantContext = Depends(get_tenant_context)) -> list[ScanDetailResponse]:
-    return [
-        ScanDetailResponse.model_validate(item)
-        for item in list_scans_details(tenant_id=tenant.tenant_id)
-    ]
+@router.get("/scans", response_model=ScanListResponse)
+def list_scans(
+    tenant: TenantContext = Depends(get_tenant_context),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    status: str | None = Query(default=None),
+    source_type: SourceType | None = Query(default=None),
+    locator_type: LocatorType | None = Query(default=None),
+    created_from: datetime | None = Query(default=None),
+    created_to: datetime | None = Query(default=None),
+    sort_by: Literal["created_at", "id"] = Query(default="created_at"),
+    sort_order: Literal["asc", "desc"] = Query(default="desc"),
+) -> ScanListResponse:
+    result = list_scans_details(
+        tenant_id=tenant.tenant_id,
+        limit=limit,
+        offset=offset,
+        status=status,
+        source_type=source_type,
+        locator_type=locator_type,
+        created_from=created_from.strftime("%Y-%m-%d %H:%M:%S") if created_from else None,
+        created_to=created_to.strftime("%Y-%m-%d %H:%M:%S") if created_to else None,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+    return ScanListResponse(
+        items=[ScanDetailResponse.model_validate(item) for item in result["items"]],
+        total=int(result["total"]),
+        limit=int(result["limit"]),
+        offset=int(result["offset"]),
+    )
 
 
 @router.get("/scans/{scan_id}", response_model=ScanDetailResponse)
