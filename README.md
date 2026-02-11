@@ -2,6 +2,10 @@
 
 FastAPI web service that applies regex patterns on websites, source code, and notebook files.
 
+Detailed framework explanation, implemented feature summary, and roadmap:
+
+- `FRAMEWORK_AND_ROADMAP.md`
+
 ## Project structure
 
 - `src/regex_engine_app/main.py` - app bootstrap
