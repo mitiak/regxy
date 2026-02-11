@@ -54,6 +54,25 @@ Demo keys seeded by default:
 
 Scans are isolated per tenant key. A tenant can only list its own scans.
 
+## Observability and operations
+
+Implemented:
+
+- Structured JSON logs for all application logs
+- Request correlation with `X-Request-ID` (generated if missing, echoed in response)
+- Prometheus-style metrics endpoint: `GET /api/v1/metrics`
+- HTTP request metrics:
+  - `http_requests_total`
+  - `http_request_duration_seconds` histogram
+- Scan outcome counter:
+  - `regex_engine_scans_total{status="completed|failed"}`
+
+Get metrics:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/metrics
+```
+
 ## Demo data included
 
 - Website: `examples/website/index.html`

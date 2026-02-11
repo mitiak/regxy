@@ -5,6 +5,7 @@ from regex_engine_app.adapters.file_reader import read_text_file
 from regex_engine_app.adapters.http_client import fetch_http_text
 from regex_engine_app.adapters.notebook_parser import extract_notebook_sources
 from regex_engine_app.api.schemas import LocatorType, ScanRequest, SourceType
+from regex_engine_app.core.metrics import metrics_registry
 from regex_engine_app.db.repository import (
     create_scan,
     get_scan_with_matches,
@@ -74,6 +75,7 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
 
         insert_matches(scan_id, pattern_to_matches)
         update_scan_status(scan_id, "completed")
+        metrics_registry.inc_scan("completed")
 
         all_matches: list[str] = []
         for matches in pattern_to_matches.values():
@@ -82,6 +84,7 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
         return scan_id, "completed", all_matches, created_at
     except Exception:
         update_scan_status(scan_id, "failed")
+        metrics_registry.inc_scan("failed")
         raise
 
 

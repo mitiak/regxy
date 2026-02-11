@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 
 from regex_engine_app.api.auth import TenantContext, get_tenant_context
 from regex_engine_app.api.schemas import (
@@ -18,6 +19,7 @@ from regex_engine_app.services.scanner import (
     list_scans_details,
     run_scan,
 )
+from regex_engine_app.core.metrics import metrics_registry
 
 router = APIRouter(prefix="/api/v1", tags=["scans"])
 
@@ -25,6 +27,11 @@ router = APIRouter(prefix="/api/v1", tags=["scans"])
 @router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@router.get("/metrics", response_class=PlainTextResponse)
+def metrics() -> PlainTextResponse:
+    return PlainTextResponse(metrics_registry.render_prometheus())
 
 
 @router.post("/scans", response_model=ScanResponse)

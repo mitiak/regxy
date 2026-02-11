@@ -14,6 +14,15 @@ def test_health_endpoint() -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+    assert "X-Request-ID" in response.headers
+
+
+def test_request_id_passthrough() -> None:
+    client = TestClient(create_app())
+    response = client.get("/api/v1/health", headers={"X-Request-ID": "req-test-123"})
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "req-test-123"
 
 
 def test_scan_source_code_from_filesystem(tmp_path: Path) -> None:
@@ -244,3 +253,32 @@ def test_list_scans_supports_pagination_and_filters(tmp_path: Path) -> None:
     assert failed_only.status_code == 200
     assert len(failed_only.json()["items"]) >= 1
     assert all(item["status"] == "failed" for item in failed_only.json()["items"])
+
+
+def test_metrics_endpoint_exposes_prometheus_format(tmp_path: Path) -> None:
+    source_file = tmp_path / "metric_sample.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    health_response = client.get("/api/v1/health")
+    assert health_response.status_code == 200
+
+    scan_response = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert scan_response.status_code == 200
+
+    metrics_response = client.get("/api/v1/metrics")
+    assert metrics_response.status_code == 200
+    body = metrics_response.text
+    assert "# HELP http_requests_total" in body
+    assert "http_requests_total{" in body
+    assert "http_request_duration_seconds_bucket{" in body
+    assert "regex_engine_scans_total{status=\"completed\"}" in body
