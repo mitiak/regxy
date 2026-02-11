@@ -1,0 +1,31 @@
+from fastapi import APIRouter, HTTPException
+
+from regex_engine_app.api.schemas import ScanRequest, ScanResponse
+from regex_engine_app.services.scanner import ScanValidationError, run_scan
+
+router = APIRouter(prefix="/api/v1", tags=["scans"])
+
+
+@router.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.post("/scans", response_model=ScanResponse)
+def scan(request: ScanRequest) -> ScanResponse:
+    try:
+        scan_id, status, matches, created_at = run_scan(request)
+    except ScanValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"scan failed: {exc}") from exc
+
+    return ScanResponse(
+        scan_id=scan_id,
+        source_type=request.source_type,
+        locator_type=request.locator_type,
+        location=request.location,
+        matches=matches,
+        status=status,
+        created_at=created_at,
+    )

@@ -1,0 +1,175 @@
+# Regex Engine (Home Assignment)
+
+FastAPI web service that applies regex patterns on websites, source code, and notebook files.
+
+## Project structure
+
+- `src/regex_engine_app/main.py` - app bootstrap
+- `src/regex_engine_app/api/` - HTTP routes and request/response schemas
+- `src/regex_engine_app/services/` - scan orchestration and regex engine logic
+- `src/regex_engine_app/adapters/` - source readers (HTTP/filesystem/notebook)
+- `src/regex_engine_app/db/` - SQLite initialization and persistence
+- `examples/` - demo inputs for all use cases
+- `tests/` - unit/API tests
+
+## Prerequisites
+
+- Python 3.11+
+- `uv` installed
+
+## Setup and run (command by command)
+
+1. Install dependencies and create virtual environment:
+
+```bash
+uv sync
+```
+
+2. Start the API:
+
+```bash
+uv run uvicorn regex_engine_app.main:app --app-dir src --reload
+```
+
+3. Verify health:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/health
+```
+
+Expected response:
+
+```json
+{"status":"ok"}
+```
+
+## Demo data included
+
+- Website: `examples/website/index.html`
+- Source code: `examples/source/sample.py`
+- Notebook: `examples/notebooks/sample.ipynb`
+
+## Start local static server for HTTP demos
+
+Run this in a second terminal (keep it running):
+
+```bash
+cd examples
+python3 -m http.server 9000
+```
+
+This exposes files under `http://127.0.0.1:9000/`.
+
+## Use case demos
+
+### 1) Website scan (HTTP)
+
+Detect all hyperlinks from HTML:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source_type": "website",
+    "locator_type": "http",
+    "location": "http://127.0.0.1:9000/website/index.html",
+    "patterns": ["href=\\"[^\\"]+\\""],
+    "headers": {"X-Demo-Request": "website-scan"}
+  }'
+```
+
+### 2) Source code scan (filesystem)
+
+Detect `import` statements in local source code:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source_type": "source_code",
+    "locator_type": "filesystem",
+    "location": "examples/source/sample.py",
+    "patterns": ["import\\\\s+\\\\w+"],
+    "encoding": "utf-8"
+  }'
+```
+
+### 2b) Source code scan (HTTP)
+
+Same source, fetched via HTTP with custom headers:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source_type": "source_code",
+    "locator_type": "http",
+    "location": "http://127.0.0.1:9000/source/sample.py",
+    "patterns": ["import\\\\s+\\\\w+"],
+    "headers": {
+      "Authorization": "Bearer demo-token",
+      "X-Forwarded-For": "455.455.455.455"
+    }
+  }'
+```
+
+### 3) Notebook scan (filesystem)
+
+Scan only notebook code-cell `source` fields:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source_type": "notebook",
+    "locator_type": "filesystem",
+    "location": "examples/notebooks/sample.ipynb",
+    "patterns": ["import\\\\s+\\\\w+", "secret_key\\\\s*=\\\\s*\\\"[^\\\"]+\\\""],
+    "encoding": "utf-8"
+  }'
+```
+
+### 3b) Notebook scan (HTTP)
+
+Notebook fetched from HTTP:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source_type": "notebook",
+    "locator_type": "http",
+    "location": "http://127.0.0.1:9000/notebooks/sample.ipynb",
+    "patterns": ["import\\\\s+\\\\w+", "KEY-[0-9]+"],
+    "headers": {"X-Demo-Request": "notebook-http"}
+  }'
+```
+
+## Notes on response
+
+Each scan returns:
+
+- `scan_id` (persisted in SQLite)
+- `status` (`completed` or `failed`)
+- `matches` (all matched text)
+- source metadata (`source_type`, `locator_type`, `location`)
+
+## Run tests
+
+```bash
+uv run pytest
+```
+
+## Docker
+
+1. Build image:
+
+```bash
+docker build -t regex-engine:latest .
+```
+
+2. Run container:
+
+```bash
+docker run --rm -p 8000:8000 regex-engine:latest
+```

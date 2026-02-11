@@ -1,0 +1,78 @@
+import logging
+import re
+
+from regex_engine_app.adapters.file_reader import read_text_file
+from regex_engine_app.adapters.http_client import fetch_http_text
+from regex_engine_app.adapters.notebook_parser import extract_notebook_sources
+from regex_engine_app.api.schemas import LocatorType, ScanRequest, SourceType
+from regex_engine_app.db.repository import create_scan, insert_matches, update_scan_status
+
+logger = logging.getLogger(__name__)
+
+
+class ScanValidationError(ValueError):
+    """Raised for invalid scan requests."""
+
+
+def _load_raw_content(request: ScanRequest) -> str:
+    if request.source_type == SourceType.WEBSITE and request.locator_type != LocatorType.HTTP:
+        raise ScanValidationError("website source_type only supports locator_type=http")
+
+    if request.locator_type == LocatorType.HTTP:
+        return fetch_http_text(request.location, request.headers)
+
+    return read_text_file(request.location, request.encoding)
+
+
+def _prepare_scannable_content(request: ScanRequest, raw_content: str) -> str:
+    if request.source_type == SourceType.NOTEBOOK:
+        return extract_notebook_sources(raw_content)
+    return raw_content
+
+
+def _find_matches(content: str, patterns: list[str]) -> dict[str, list[str]]:
+    result: dict[str, list[str]] = {}
+    for pattern in patterns:
+        try:
+            compiled = re.compile(pattern, flags=re.MULTILINE)
+        except re.error as exc:
+            raise ScanValidationError(f"invalid regex pattern '{pattern}': {exc}") from exc
+
+        found = [match.group(0) for match in compiled.finditer(content)]
+        result[pattern] = found
+    return result
+
+
+def run_scan(request: ScanRequest) -> tuple[int, str, list[str], object]:
+    logger.info(
+        "Running scan",
+        extra={
+            "source_type": request.source_type,
+            "locator_type": request.locator_type,
+            "location": request.location,
+        },
+    )
+
+    scan_id, created_at = create_scan(
+        source_type=request.source_type,
+        locator_type=request.locator_type,
+        location=request.location,
+        status="started",
+    )
+
+    try:
+        raw_content = _load_raw_content(request)
+        content = _prepare_scannable_content(request, raw_content)
+        pattern_to_matches = _find_matches(content, request.patterns)
+
+        insert_matches(scan_id, pattern_to_matches)
+        update_scan_status(scan_id, "completed")
+
+        all_matches: list[str] = []
+        for matches in pattern_to_matches.values():
+            all_matches.extend(matches)
+
+        return scan_id, "completed", all_matches, created_at
+    except Exception:
+        update_scan_status(scan_id, "failed")
+        raise
