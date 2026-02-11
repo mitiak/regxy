@@ -209,6 +209,20 @@ Each scan returns:
 - `matches` (all matched text)
 - source metadata (`source_type`, `locator_type`, `location`)
 
+Fetch all scans for the authenticated tenant:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/scans \
+  -H "X-API-Key: demo-key-tenant-a"
+```
+
+Fetch one scan by ID for the authenticated tenant:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/scans/1 \
+  -H "X-API-Key: demo-key-tenant-a"
+```
+
 ## Run tests
 
 ```bash

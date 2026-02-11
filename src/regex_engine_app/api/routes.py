@@ -2,7 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from regex_engine_app.api.auth import TenantContext, get_tenant_context
 from regex_engine_app.api.schemas import ScanDetailResponse, ScanRequest, ScanResponse
-from regex_engine_app.services.scanner import ScanValidationError, list_scans_details, run_scan
+from regex_engine_app.services.scanner import (
+    ScanValidationError,
+    get_scan_details,
+    list_scans_details,
+    run_scan,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["scans"])
 
@@ -40,3 +45,11 @@ def list_scans(tenant: TenantContext = Depends(get_tenant_context)) -> list[Scan
         ScanDetailResponse.model_validate(item)
         for item in list_scans_details(tenant_id=tenant.tenant_id)
     ]
+
+
+@router.get("/scans/{scan_id}", response_model=ScanDetailResponse)
+def get_scan(scan_id: int, tenant: TenantContext = Depends(get_tenant_context)) -> ScanDetailResponse:
+    scan = get_scan_details(tenant_id=tenant.tenant_id, scan_id=scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail="scan not found")
+    return ScanDetailResponse.model_validate(scan)

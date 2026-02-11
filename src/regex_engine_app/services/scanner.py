@@ -8,6 +8,7 @@ from regex_engine_app.api.schemas import LocatorType, ScanRequest, SourceType
 from regex_engine_app.db.repository import (
     create_scan,
     get_all_scans_with_matches,
+    get_scan_with_matches,
     insert_matches,
     update_scan_status,
 )
@@ -87,3 +88,8 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
 def list_scans_details(tenant_id: int) -> list[dict[str, object]]:
     logger.info("Listing scans details", extra={"tenant_id": tenant_id})
     return get_all_scans_with_matches(tenant_id=tenant_id)
+
+
+def get_scan_details(tenant_id: int, scan_id: int) -> dict[str, object] | None:
+    logger.info("Getting scan details", extra={"tenant_id": tenant_id, "scan_id": scan_id})
+    return get_scan_with_matches(tenant_id=tenant_id, scan_id=scan_id)

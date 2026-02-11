@@ -93,6 +93,43 @@ def get_all_scans_with_matches(tenant_id: int) -> list[dict[str, object]]:
     return scans
 
 
+def get_scan_with_matches(tenant_id: int, scan_id: int) -> dict[str, object] | None:
+    logger.info("Fetching tenant scan", extra={"tenant_id": tenant_id, "scan_id": scan_id})
+    with get_connection() as conn:
+        scan_row = conn.execute(
+            """
+            SELECT id, source_type, locator_type, location, status, created_at
+            FROM scans
+            WHERE tenant_id = ? AND id = ?
+            """,
+            (tenant_id, scan_id),
+        ).fetchone()
+        if scan_row is None:
+            return None
+
+        match_rows = conn.execute(
+            """
+            SELECT pattern, matched_text
+            FROM matches
+            WHERE scan_id = ?
+            ORDER BY id ASC
+            """,
+            (scan_id,),
+        ).fetchall()
+
+    return {
+        "scan_id": int(scan_row["id"]),
+        "source_type": scan_row["source_type"],
+        "locator_type": scan_row["locator_type"],
+        "location": scan_row["location"],
+        "status": scan_row["status"],
+        "created_at": datetime.fromisoformat(scan_row["created_at"]),
+        "matches": [
+            {"pattern": row["pattern"], "matched_text": row["matched_text"]} for row in match_rows
+        ],
+    }
+
+
 def resolve_tenant_by_api_key(api_key: str) -> dict[str, object] | None:
     with get_connection() as conn:
         row = conn.execute(

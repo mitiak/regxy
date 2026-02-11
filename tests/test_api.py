@@ -135,3 +135,52 @@ def test_scan_list_is_tenant_isolated(tmp_path: Path) -> None:
     assert scan_a not in ids_b
     assert scan_b in ids_b
     assert scan_b not in ids_a
+
+
+def test_get_scan_by_id_returns_details_for_tenant(tmp_path: Path) -> None:
+    source_file = tmp_path / "single.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    create_response = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert create_response.status_code == 200
+    scan_id = create_response.json()["scan_id"]
+
+    get_response = client.get(f"/api/v1/scans/{scan_id}", headers=TENANT_A_HEADERS)
+    assert get_response.status_code == 200
+    body = get_response.json()
+    assert body["scan_id"] == scan_id
+    assert body["location"] == str(source_file)
+    assert body["matches"] == [{"pattern": r"import\s+\w+", "matched_text": "import os"}]
+
+
+def test_get_scan_by_id_is_tenant_isolated(tmp_path: Path) -> None:
+    source_file = tmp_path / "tenant_scan.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    create_response = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert create_response.status_code == 200
+    scan_id = create_response.json()["scan_id"]
+
+    get_response = client.get(f"/api/v1/scans/{scan_id}", headers=TENANT_B_HEADERS)
+    assert get_response.status_code == 404
+    assert get_response.json()["detail"] == "scan not found"
