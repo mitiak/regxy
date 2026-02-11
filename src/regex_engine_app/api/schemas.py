@@ -32,3 +32,18 @@ class ScanResponse(BaseModel):
     matches: list[str]
     status: str
     created_at: datetime
+
+
+class MatchDetail(BaseModel):
+    pattern: str
+    matched_text: str
+
+
+class ScanDetailResponse(BaseModel):
+    scan_id: int
+    source_type: SourceType
+    locator_type: LocatorType
+    location: str
+    status: str
+    created_at: datetime
+    matches: list[MatchDetail]

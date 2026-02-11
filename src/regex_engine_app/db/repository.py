@@ -41,3 +41,46 @@ def update_scan_status(scan_id: int, status: str) -> None:
     logger.info("Updating scan status", extra={"scan_id": scan_id, "status": status})
     with get_connection() as conn:
         conn.execute("UPDATE scans SET status = ? WHERE id = ?", (status, scan_id))
+
+
+def get_all_scans_with_matches() -> list[dict[str, object]]:
+    logger.info("Fetching all scans with matches")
+    with get_connection() as conn:
+        scan_rows = conn.execute(
+            """
+            SELECT id, source_type, locator_type, location, status, created_at
+            FROM scans
+            ORDER BY id DESC
+            """
+        ).fetchall()
+
+        matches_rows = conn.execute(
+            """
+            SELECT scan_id, pattern, matched_text
+            FROM matches
+            ORDER BY id ASC
+            """
+        ).fetchall()
+
+    matches_by_scan_id: dict[int, list[dict[str, str]]] = {}
+    for row in matches_rows:
+        scan_id = int(row["scan_id"])
+        matches_by_scan_id.setdefault(scan_id, []).append(
+            {"pattern": row["pattern"], "matched_text": row["matched_text"]}
+        )
+
+    scans: list[dict[str, object]] = []
+    for row in scan_rows:
+        scan_id = int(row["id"])
+        scans.append(
+            {
+                "scan_id": scan_id,
+                "source_type": row["source_type"],
+                "locator_type": row["locator_type"],
+                "location": row["location"],
+                "status": row["status"],
+                "created_at": datetime.fromisoformat(row["created_at"]),
+                "matches": matches_by_scan_id.get(scan_id, []),
+            }
+        )
+    return scans

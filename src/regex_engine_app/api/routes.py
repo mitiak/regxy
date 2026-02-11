@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
-from regex_engine_app.api.schemas import ScanRequest, ScanResponse
-from regex_engine_app.services.scanner import ScanValidationError, run_scan
+from regex_engine_app.api.schemas import ScanDetailResponse, ScanRequest, ScanResponse
+from regex_engine_app.services.scanner import ScanValidationError, list_scans_details, run_scan
 
 router = APIRouter(prefix="/api/v1", tags=["scans"])
 
@@ -29,3 +29,8 @@ def scan(request: ScanRequest) -> ScanResponse:
         status=status,
         created_at=created_at,
     )
+
+
+@router.get("/scans", response_model=list[ScanDetailResponse])
+def list_scans() -> list[ScanDetailResponse]:
+    return [ScanDetailResponse.model_validate(item) for item in list_scans_details()]

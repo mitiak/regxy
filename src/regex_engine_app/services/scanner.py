@@ -5,7 +5,12 @@ from regex_engine_app.adapters.file_reader import read_text_file
 from regex_engine_app.adapters.http_client import fetch_http_text
 from regex_engine_app.adapters.notebook_parser import extract_notebook_sources
 from regex_engine_app.api.schemas import LocatorType, ScanRequest, SourceType
-from regex_engine_app.db.repository import create_scan, insert_matches, update_scan_status
+from regex_engine_app.db.repository import (
+    create_scan,
+    get_all_scans_with_matches,
+    insert_matches,
+    update_scan_status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,3 +81,8 @@ def run_scan(request: ScanRequest) -> tuple[int, str, list[str], object]:
     except Exception:
         update_scan_status(scan_id, "failed")
         raise
+
+
+def list_scans_details() -> list[dict[str, object]]:
+    logger.info("Listing scans details")
+    return get_all_scans_with_matches()
