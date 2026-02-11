@@ -73,7 +73,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans \
     "source_type": "website",
     "locator_type": "http",
     "location": "http://127.0.0.1:9000/website/index.html",
-    "patterns": ["href=\\"[^\\"]+\\""],
+    "patterns": ["href=\"[^\"]+\""],
     "headers": {"X-Demo-Request": "website-scan"}
   }'
 ```
@@ -89,7 +89,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans \
     "source_type": "source_code",
     "locator_type": "filesystem",
     "location": "examples/source/sample.py",
-    "patterns": ["import\\\\s+\\\\w+"],
+    "patterns": ["import\\s+\\w+"],
     "encoding": "utf-8"
   }'
 ```
@@ -105,7 +105,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans \
     "source_type": "source_code",
     "locator_type": "http",
     "location": "http://127.0.0.1:9000/source/sample.py",
-    "patterns": ["import\\\\s+\\\\w+"],
+    "patterns": ["import\\s+\\w+"],
     "headers": {
       "Authorization": "Bearer demo-token",
       "X-Forwarded-For": "455.455.455.455"
@@ -124,7 +124,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans \
     "source_type": "notebook",
     "locator_type": "filesystem",
     "location": "examples/notebooks/sample.ipynb",
-    "patterns": ["import\\\\s+\\\\w+", "secret_key\\\\s*=\\\\s*\\\"[^\\\"]+\\\""],
+    "patterns": ["import\\s+\\w+", "secret_key\\s*=\\s*\"[^\"]+\""],
     "encoding": "utf-8"
   }'
 ```
@@ -140,9 +140,27 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans \
     "source_type": "notebook",
     "locator_type": "http",
     "location": "http://127.0.0.1:9000/notebooks/sample.ipynb",
-    "patterns": ["import\\\\s+\\\\w+", "KEY-[0-9]+"],
+    "patterns": ["import\\s+\\w+", "KEY-[0-9]+"],
     "headers": {"X-Demo-Request": "notebook-http"}
   }'
+```
+
+## Troubleshooting JSON payload escaping
+
+If your shell command gets broken by escaping, send the JSON via heredoc:
+
+```bash
+cat <<'JSON' | curl -X POST "http://127.0.0.1:8000/api/v1/scans" \
+  -H "Content-Type: application/json" \
+  --data-binary @-
+{
+  "source_type": "website",
+  "locator_type": "http",
+  "location": "http://127.0.0.1:9000/website/index.html",
+  "patterns": ["href=\"[^\"]+\""],
+  "headers": {"X-Demo-Request": "website-scan"}
+}
+JSON
 ```
 
 ## Notes on response
