@@ -68,6 +68,31 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
         status="started",
     )
 
+    all_matches = execute_scan_job(scan_id=scan_id, request=request)
+    return scan_id, "completed", all_matches, created_at
+
+
+def create_async_scan_job(request: ScanRequest, tenant_id: int) -> tuple[int, object]:
+    logger.info(
+        "Creating async scan job",
+        extra={
+            "source_type": request.source_type,
+            "locator_type": request.locator_type,
+            "location": request.location,
+        },
+    )
+    scan_id, created_at = create_scan(
+        tenant_id=tenant_id,
+        source_type=request.source_type,
+        locator_type=request.locator_type,
+        location=request.location,
+        status="queued",
+    )
+    return scan_id, created_at
+
+
+def execute_scan_job(scan_id: int, request: ScanRequest) -> list[str]:
+    update_scan_status(scan_id, "started")
     try:
         raw_content = _load_raw_content(request)
         content = _prepare_scannable_content(request, raw_content)
@@ -81,11 +106,18 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
         for matches in pattern_to_matches.values():
             all_matches.extend(matches)
 
-        return scan_id, "completed", all_matches, created_at
+        return all_matches
     except Exception:
         update_scan_status(scan_id, "failed")
         metrics_registry.inc_scan("failed")
         raise
+
+
+def execute_async_scan_job(scan_id: int, request: ScanRequest) -> None:
+    try:
+        execute_scan_job(scan_id=scan_id, request=request)
+    except Exception:
+        logger.exception("Async scan job failed", extra={"scan_id": scan_id})
 
 
 def list_scans_details(

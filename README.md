@@ -172,6 +172,30 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans \
   }'
 ```
 
+### 2c) Source code scan (async/background)
+
+Queue scan work and get `scan_id` immediately:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans/async \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: demo-key-tenant-a" \
+  -d '{
+    "source_type": "source_code",
+    "locator_type": "filesystem",
+    "location": "examples/source/sample.py",
+    "patterns": ["import\\s+\\w+"],
+    "encoding": "utf-8"
+  }'
+```
+
+Then poll status/details by ID:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/scans/<scan_id> \
+  -H "X-API-Key: demo-key-tenant-a"
+```
+
 ### 2b) Source code scan (HTTP)
 
 Same source, fetched via HTTP with custom headers:

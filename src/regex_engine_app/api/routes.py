@@ -1,12 +1,13 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
 from regex_engine_app.api.auth import TenantContext, get_tenant_context
 from regex_engine_app.api.schemas import (
     LocatorType,
+    AsyncScanResponse,
     ScanDetailResponse,
     ScanListResponse,
     ScanRequest,
@@ -15,6 +16,8 @@ from regex_engine_app.api.schemas import (
 )
 from regex_engine_app.services.scanner import (
     ScanValidationError,
+    create_async_scan_job,
+    execute_async_scan_job,
     get_scan_details,
     list_scans_details,
     run_scan,
@@ -52,6 +55,30 @@ def scan(
         location=request.location,
         matches=matches,
         status=status,
+        created_at=created_at,
+    )
+
+
+@router.post("/scans/async", response_model=AsyncScanResponse, status_code=202)
+def scan_async(
+    request: ScanRequest,
+    background_tasks: BackgroundTasks,
+    tenant: TenantContext = Depends(get_tenant_context),
+) -> AsyncScanResponse:
+    try:
+        scan_id, created_at = create_async_scan_job(request=request, tenant_id=tenant.tenant_id)
+    except ScanValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"scan scheduling failed: {exc}") from exc
+
+    background_tasks.add_task(execute_async_scan_job, scan_id=scan_id, request=request)
+    return AsyncScanResponse(
+        scan_id=scan_id,
+        source_type=request.source_type,
+        locator_type=request.locator_type,
+        location=request.location,
+        status="queued",
         created_at=created_at,
     )
 

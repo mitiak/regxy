@@ -34,6 +34,15 @@ class ScanResponse(BaseModel):
     created_at: datetime
 
 
+class AsyncScanResponse(BaseModel):
+    scan_id: int
+    source_type: SourceType
+    locator_type: LocatorType
+    location: str
+    status: str
+    created_at: datetime
+
+
 class MatchDetail(BaseModel):
     pattern: str
     matched_text: str

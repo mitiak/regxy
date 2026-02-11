@@ -48,6 +48,41 @@ def test_scan_source_code_from_filesystem(tmp_path: Path) -> None:
     assert body["matches"] == ["import os", "import re"]
 
 
+def test_async_scan_source_code_from_filesystem(tmp_path: Path) -> None:
+    source_file = tmp_path / "sample_async.py"
+    source_file.write_text("import os\nimport re\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    response = client.post(
+        "/api/v1/scans/async",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+            "encoding": "utf-8",
+        },
+    )
+
+    assert response.status_code == 202
+    queued = response.json()
+    assert queued["status"] == "queued"
+
+    details_response = client.get(
+        f"/api/v1/scans/{queued['scan_id']}",
+        headers=TENANT_A_HEADERS,
+    )
+    assert details_response.status_code == 200
+    details = details_response.json()
+    assert details["scan_id"] == queued["scan_id"]
+    assert details["status"] == "completed"
+    assert details["matches"] == [
+        {"pattern": r"import\s+\w+", "matched_text": "import os"},
+        {"pattern": r"import\s+\w+", "matched_text": "import re"},
+    ]
+
+
 def test_list_scans_returns_scan_details(tmp_path: Path) -> None:
     source_file = tmp_path / "sample.py"
     source_file.write_text("import os\nimport re\n", encoding="utf-8")
