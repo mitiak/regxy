@@ -16,7 +16,9 @@ from regex_engine_app.api.schemas import (
 )
 from regex_engine_app.services.scanner import (
     ScanValidationError,
+    cancel_scan_job,
     create_async_scan_job,
+    create_retry_scan_job,
     execute_async_scan_job,
     get_scan_details,
     list_scans_details,
@@ -48,6 +50,7 @@ def scan(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"scan failed: {exc}") from exc
 
+    details = get_scan_details(tenant_id=tenant.tenant_id, scan_id=scan_id)
     return ScanResponse(
         scan_id=scan_id,
         source_type=request.source_type,
@@ -56,6 +59,12 @@ def scan(
         matches=matches,
         status=status,
         created_at=created_at,
+        queued_at=details["queued_at"] if details else None,
+        started_at=details["started_at"] if details else None,
+        completed_at=details["completed_at"] if details else None,
+        failed_at=details["failed_at"] if details else None,
+        canceled_at=details["canceled_at"] if details else None,
+        error_message=details["error_message"] if details else None,
     )
 
 
@@ -80,6 +89,59 @@ def scan_async(
         location=request.location,
         status="queued",
         created_at=created_at,
+        queued_at=created_at,
+    )
+
+
+@router.post("/scans/{scan_id}/cancel", response_model=ScanDetailResponse)
+def cancel_scan_endpoint(
+    scan_id: int, tenant: TenantContext = Depends(get_tenant_context)
+) -> ScanDetailResponse:
+    try:
+        canceled = cancel_scan_job(tenant_id=tenant.tenant_id, scan_id=scan_id)
+    except ScanValidationError as exc:
+        if str(exc) == "scan not found":
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    if not canceled:
+        raise HTTPException(status_code=409, detail="scan could not be canceled")
+
+    scan = get_scan_details(tenant_id=tenant.tenant_id, scan_id=scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail="scan not found")
+    return ScanDetailResponse.model_validate(scan)
+
+
+@router.post("/scans/{scan_id}/retry", response_model=AsyncScanResponse, status_code=202)
+def retry_scan_endpoint(
+    scan_id: int,
+    background_tasks: BackgroundTasks,
+    tenant: TenantContext = Depends(get_tenant_context),
+) -> AsyncScanResponse:
+    try:
+        retry_scan_id, created_at, retry_request = create_retry_scan_job(
+            tenant_id=tenant.tenant_id, scan_id=scan_id
+        )
+    except ScanValidationError as exc:
+        detail = str(exc)
+        if "not found" in detail:
+            raise HTTPException(status_code=404, detail=detail) from exc
+        raise HTTPException(status_code=409, detail=detail) from exc
+
+    background_tasks.add_task(
+        execute_async_scan_job,
+        scan_id=retry_scan_id,
+        request=retry_request,
+    )
+    return AsyncScanResponse(
+        scan_id=retry_scan_id,
+        source_type=retry_request.source_type,
+        locator_type=retry_request.locator_type,
+        location=retry_request.location,
+        status="queued",
+        created_at=created_at,
+        queued_at=created_at,
     )
 
 

@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -46,6 +47,11 @@ def test_scan_source_code_from_filesystem(tmp_path: Path) -> None:
     body = response.json()
     assert body["status"] == "completed"
     assert body["matches"] == ["import os", "import re"]
+    assert body["queued_at"] is not None
+    assert body["started_at"] is not None
+    assert body["completed_at"] is not None
+    assert body["failed_at"] is None
+    assert body["canceled_at"] is None
 
 
 def test_async_scan_source_code_from_filesystem(tmp_path: Path) -> None:
@@ -68,6 +74,7 @@ def test_async_scan_source_code_from_filesystem(tmp_path: Path) -> None:
     assert response.status_code == 202
     queued = response.json()
     assert queued["status"] == "queued"
+    assert queued["queued_at"] is not None
 
     details_response = client.get(
         f"/api/v1/scans/{queued['scan_id']}",
@@ -81,6 +88,120 @@ def test_async_scan_source_code_from_filesystem(tmp_path: Path) -> None:
         {"pattern": r"import\s+\w+", "matched_text": "import os"},
         {"pattern": r"import\s+\w+", "matched_text": "import re"},
     ]
+
+
+def test_cancel_scan(tmp_path: Path, monkeypatch) -> None:
+    from regex_engine_app.api import routes
+
+    monkeypatch.setattr(routes, "execute_async_scan_job", lambda scan_id, request: None)
+    source_file = tmp_path / "cancel.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    create_response = client.post(
+        "/api/v1/scans/async",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert create_response.status_code == 202
+    scan_id = create_response.json()["scan_id"]
+
+    cancel_response = client.post(f"/api/v1/scans/{scan_id}/cancel", headers=TENANT_A_HEADERS)
+    assert cancel_response.status_code == 200
+    canceled = cancel_response.json()
+    assert canceled["status"] == "canceled"
+    assert canceled["canceled_at"] is not None
+
+
+def test_retry_failed_scan(tmp_path: Path) -> None:
+    source_file = tmp_path / "retry_failed.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    create_response = client.post(
+        "/api/v1/scans/async",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": ["("],
+        },
+    )
+    assert create_response.status_code == 202
+    original_id = create_response.json()["scan_id"]
+
+    failed = False
+    for _ in range(30):
+        details = client.get(f"/api/v1/scans/{original_id}", headers=TENANT_A_HEADERS)
+        assert details.status_code == 200
+        body = details.json()
+        if body["status"] == "failed":
+            failed = True
+            assert body["failed_at"] is not None
+            assert body["error_message"] is not None
+            break
+        time.sleep(0.01)
+    assert failed is True
+
+    retry_response = client.post(f"/api/v1/scans/{original_id}/retry", headers=TENANT_A_HEADERS)
+    assert retry_response.status_code == 202
+    retried = retry_response.json()
+    assert retried["status"] == "queued"
+    assert retried["scan_id"] != original_id
+
+
+def test_retry_rejects_non_terminal_scan(tmp_path: Path, monkeypatch) -> None:
+    from regex_engine_app.api import routes
+
+    monkeypatch.setattr(routes, "execute_async_scan_job", lambda scan_id, request: None)
+    source_file = tmp_path / "retry_queued.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    create_response = client.post(
+        "/api/v1/scans/async",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert create_response.status_code == 202
+    scan_id = create_response.json()["scan_id"]
+
+    retry_response = client.post(f"/api/v1/scans/{scan_id}/retry", headers=TENANT_A_HEADERS)
+    assert retry_response.status_code == 409
+
+
+def test_retry_completed_scan_returns_terminal_state_message(tmp_path: Path) -> None:
+    source_file = tmp_path / "completed.py"
+    source_file.write_text("import os\n", encoding="utf-8")
+
+    client = TestClient(create_app())
+    create_response = client.post(
+        "/api/v1/scans",
+        headers=TENANT_A_HEADERS,
+        json={
+            "source_type": "source_code",
+            "locator_type": "filesystem",
+            "location": str(source_file),
+            "patterns": [r"import\s+\w+"],
+        },
+    )
+    assert create_response.status_code == 200
+    scan_id = create_response.json()["scan_id"]
+
+    retry_response = client.post(f"/api/v1/scans/{scan_id}/retry", headers=TENANT_A_HEADERS)
+    assert retry_response.status_code == 409
+    assert retry_response.json()["detail"] == "scan in terminal state: completed"
 
 
 def test_list_scans_returns_scan_details(tmp_path: Path) -> None:

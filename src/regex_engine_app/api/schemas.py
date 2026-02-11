@@ -32,6 +32,12 @@ class ScanResponse(BaseModel):
     matches: list[str]
     status: str
     created_at: datetime
+    queued_at: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    failed_at: datetime | None = None
+    canceled_at: datetime | None = None
+    error_message: str | None = None
 
 
 class AsyncScanResponse(BaseModel):
@@ -41,6 +47,7 @@ class AsyncScanResponse(BaseModel):
     location: str
     status: str
     created_at: datetime
+    queued_at: datetime | None = None
 
 
 class MatchDetail(BaseModel):
@@ -55,6 +62,12 @@ class ScanDetailResponse(BaseModel):
     location: str
     status: str
     created_at: datetime
+    queued_at: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    failed_at: datetime | None = None
+    canceled_at: datetime | None = None
+    error_message: str | None = None
     matches: list[MatchDetail]
 
 

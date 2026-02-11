@@ -7,16 +7,46 @@ logger = logging.getLogger(__name__)
 
 
 def create_scan(
-    tenant_id: int, source_type: str, locator_type: str, location: str, status: str
+    tenant_id: int,
+    source_type: str,
+    locator_type: str,
+    location: str,
+    status: str,
+    request_payload: str | None = None,
+    retry_of_scan_id: int | None = None,
 ) -> tuple[int, datetime]:
     logger.info("Creating scan record", extra={"source_type": source_type, "location": location})
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO scans (tenant_id, source_type, locator_type, location, status)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO scans (
+                tenant_id,
+                source_type,
+                locator_type,
+                location,
+                status,
+                queued_at,
+                started_at,
+                request_payload,
+                retry_of_scan_id
+            )
+            VALUES (
+                ?, ?, ?, ?, ?,
+                CURRENT_TIMESTAMP,
+                CASE WHEN ? = 'started' THEN CURRENT_TIMESTAMP ELSE NULL END,
+                ?, ?
+            )
             """,
-            (tenant_id, source_type, locator_type, location, status),
+            (
+                tenant_id,
+                source_type,
+                locator_type,
+                location,
+                status,
+                status,
+                request_payload,
+                retry_of_scan_id,
+            ),
         )
         scan_id = int(cursor.lastrowid)
         row = conn.execute("SELECT created_at FROM scans WHERE id = ?", (scan_id,)).fetchone()
@@ -41,8 +71,86 @@ def insert_matches(scan_id: int, pattern_to_matches: dict[str, list[str]]) -> No
 
 def update_scan_status(scan_id: int, status: str) -> None:
     logger.info("Updating scan status", extra={"scan_id": scan_id, "status": status})
+    timestamp_column = {
+        "started": "started_at",
+        "completed": "completed_at",
+        "failed": "failed_at",
+        "canceled": "canceled_at",
+    }.get(status)
+
+    if timestamp_column is None:
+        with get_connection() as conn:
+            conn.execute("UPDATE scans SET status = ? WHERE id = ?", (status, scan_id))
+        return
+
+    sql = f"UPDATE scans SET status = ?, {timestamp_column} = CURRENT_TIMESTAMP WHERE id = ?"
+    if status in {"completed", "started", "canceled"}:
+        sql = (
+            f"UPDATE scans SET status = ?, {timestamp_column} = CURRENT_TIMESTAMP, error_message = NULL "
+            "WHERE id = ?"
+        )
     with get_connection() as conn:
-        conn.execute("UPDATE scans SET status = ? WHERE id = ?", (status, scan_id))
+        conn.execute(sql, (status, scan_id))
+
+
+def update_scan_failed(scan_id: int, error_message: str) -> None:
+    logger.info("Updating scan status failed", extra={"scan_id": scan_id})
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE scans
+            SET status = 'failed',
+                failed_at = CURRENT_TIMESTAMP,
+                error_message = ?
+            WHERE id = ?
+            """,
+            (error_message[:2000], scan_id),
+        )
+
+
+def cancel_scan(tenant_id: int, scan_id: int) -> bool:
+    logger.info("Cancel scan", extra={"tenant_id": tenant_id, "scan_id": scan_id})
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE scans
+            SET status = 'canceled',
+                canceled_at = CURRENT_TIMESTAMP,
+                error_message = NULL
+            WHERE id = ? AND tenant_id = ? AND status IN ('queued', 'started')
+            """,
+            (scan_id, tenant_id),
+        )
+    return cursor.rowcount > 0
+
+
+def get_scan_status(scan_id: int, tenant_id: int | None = None) -> str | None:
+    with get_connection() as conn:
+        if tenant_id is None:
+            row = conn.execute("SELECT status FROM scans WHERE id = ?", (scan_id,)).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT status FROM scans WHERE id = ? AND tenant_id = ?",
+                (scan_id, tenant_id),
+            ).fetchone()
+    if row is None:
+        return None
+    return str(row["status"])
+
+
+def get_scan_request_payload(tenant_id: int, scan_id: int) -> tuple[str, str] | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT request_payload, status
+            FROM scans
+            WHERE id = ? AND tenant_id = ?
+            """,
+            (scan_id, tenant_id),
+        ).fetchone()
+    if row is None or row["request_payload"] is None:
+        return None
+    return str(row["request_payload"]), str(row["status"])
 
 
 def get_all_scans_with_matches(tenant_id: int) -> list[dict[str, object]]:
@@ -51,6 +159,7 @@ def get_all_scans_with_matches(tenant_id: int) -> list[dict[str, object]]:
         scan_rows = conn.execute(
             """
             SELECT id, source_type, locator_type, location, status, created_at
+                 , queued_at, started_at, completed_at, failed_at, canceled_at, error_message
             FROM scans
             WHERE tenant_id = ?
             ORDER BY id DESC
@@ -87,6 +196,16 @@ def get_all_scans_with_matches(tenant_id: int) -> list[dict[str, object]]:
                 "location": row["location"],
                 "status": row["status"],
                 "created_at": datetime.fromisoformat(row["created_at"]),
+                "queued_at": datetime.fromisoformat(row["queued_at"]) if row["queued_at"] else None,
+                "started_at": datetime.fromisoformat(row["started_at"]) if row["started_at"] else None,
+                "completed_at": datetime.fromisoformat(row["completed_at"])
+                if row["completed_at"]
+                else None,
+                "failed_at": datetime.fromisoformat(row["failed_at"]) if row["failed_at"] else None,
+                "canceled_at": datetime.fromisoformat(row["canceled_at"])
+                if row["canceled_at"]
+                else None,
+                "error_message": row["error_message"],
                 "matches": matches_by_scan_id.get(scan_id, []),
             }
         )
@@ -158,6 +277,7 @@ def query_scans_with_matches(
         scan_rows = conn.execute(
             f"""
             SELECT id, source_type, locator_type, location, status, created_at
+                 , queued_at, started_at, completed_at, failed_at, canceled_at, error_message
             FROM scans
             WHERE {where_sql}
             ORDER BY {safe_sort_by} {safe_sort_order}, id DESC
@@ -196,6 +316,16 @@ def query_scans_with_matches(
                 "location": row["location"],
                 "status": row["status"],
                 "created_at": datetime.fromisoformat(row["created_at"]),
+                "queued_at": datetime.fromisoformat(row["queued_at"]) if row["queued_at"] else None,
+                "started_at": datetime.fromisoformat(row["started_at"]) if row["started_at"] else None,
+                "completed_at": datetime.fromisoformat(row["completed_at"])
+                if row["completed_at"]
+                else None,
+                "failed_at": datetime.fromisoformat(row["failed_at"]) if row["failed_at"] else None,
+                "canceled_at": datetime.fromisoformat(row["canceled_at"])
+                if row["canceled_at"]
+                else None,
+                "error_message": row["error_message"],
                 "matches": matches_by_scan_id.get(scan_id, []),
             }
         )
@@ -209,6 +339,7 @@ def get_scan_with_matches(tenant_id: int, scan_id: int) -> dict[str, object] | N
         scan_row = conn.execute(
             """
             SELECT id, source_type, locator_type, location, status, created_at
+                 , queued_at, started_at, completed_at, failed_at, canceled_at, error_message
             FROM scans
             WHERE tenant_id = ? AND id = ?
             """,
@@ -234,6 +365,16 @@ def get_scan_with_matches(tenant_id: int, scan_id: int) -> dict[str, object] | N
         "location": scan_row["location"],
         "status": scan_row["status"],
         "created_at": datetime.fromisoformat(scan_row["created_at"]),
+        "queued_at": datetime.fromisoformat(scan_row["queued_at"]) if scan_row["queued_at"] else None,
+        "started_at": datetime.fromisoformat(scan_row["started_at"]) if scan_row["started_at"] else None,
+        "completed_at": datetime.fromisoformat(scan_row["completed_at"])
+        if scan_row["completed_at"]
+        else None,
+        "failed_at": datetime.fromisoformat(scan_row["failed_at"]) if scan_row["failed_at"] else None,
+        "canceled_at": datetime.fromisoformat(scan_row["canceled_at"])
+        if scan_row["canceled_at"]
+        else None,
+        "error_message": scan_row["error_message"],
         "matches": [
             {"pattern": row["pattern"], "matched_text": row["matched_text"]} for row in match_rows
         ],

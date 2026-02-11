@@ -274,9 +274,16 @@ JSON
 Each scan returns:
 
 - `scan_id` (persisted in SQLite)
-- `status` (`completed` or `failed`)
+- `status` (`queued`, `started`, `completed`, `failed`, `canceled`)
 - `matches` (all matched text)
 - source metadata (`source_type`, `locator_type`, `location`)
+- lifecycle fields:
+  - `queued_at`
+  - `started_at`
+  - `completed_at`
+  - `failed_at`
+  - `canceled_at`
+  - `error_message` (for failed scans)
 
 `GET /api/v1/scans` returns:
 
@@ -296,7 +303,7 @@ Pagination and filtering are supported on `GET /api/v1/scans`:
 
 - `limit` (1-100, default `20`)
 - `offset` (default `0`)
-- `status` (`started`, `completed`, `failed`)
+- `status` (`queued`, `started`, `completed`, `failed`, `canceled`)
 - `source_type` (`website`, `source_code`, `notebook`)
 - `locator_type` (`http`, `filesystem`)
 - `created_from` / `created_to` (ISO datetime)
@@ -314,6 +321,20 @@ Fetch one scan by ID for the authenticated tenant:
 
 ```bash
 curl http://127.0.0.1:8000/api/v1/scans/1 \
+  -H "X-API-Key: demo-key-tenant-a"
+```
+
+Cancel a queued/started async scan:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans/1/cancel \
+  -H "X-API-Key: demo-key-tenant-a"
+```
+
+Retry a failed/canceled scan (creates a new queued scan):
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/scans/1/retry \
   -H "X-API-Key: demo-key-tenant-a"
 ```
 

@@ -7,10 +7,14 @@ from regex_engine_app.adapters.notebook_parser import extract_notebook_sources
 from regex_engine_app.api.schemas import LocatorType, ScanRequest, SourceType
 from regex_engine_app.core.metrics import metrics_registry
 from regex_engine_app.db.repository import (
+    cancel_scan,
     create_scan,
+    get_scan_request_payload,
+    get_scan_status,
     get_scan_with_matches,
     insert_matches,
     query_scans_with_matches,
+    update_scan_failed,
     update_scan_status,
 )
 
@@ -66,6 +70,7 @@ def run_scan(request: ScanRequest, tenant_id: int) -> tuple[int, str, list[str],
         locator_type=request.locator_type,
         location=request.location,
         status="started",
+        request_payload=request.model_dump_json(),
     )
 
     all_matches = execute_scan_job(scan_id=scan_id, request=request)
@@ -87,17 +92,31 @@ def create_async_scan_job(request: ScanRequest, tenant_id: int) -> tuple[int, ob
         locator_type=request.locator_type,
         location=request.location,
         status="queued",
+        request_payload=request.model_dump_json(),
     )
     return scan_id, created_at
 
 
 def execute_scan_job(scan_id: int, request: ScanRequest) -> list[str]:
+    current_status = get_scan_status(scan_id=scan_id)
+    if current_status == "canceled":
+        logger.info("Skipping canceled scan", extra={"scan_id": scan_id})
+        return []
+
     update_scan_status(scan_id, "started")
     try:
         raw_content = _load_raw_content(request)
+        current_status = get_scan_status(scan_id=scan_id)
+        if current_status == "canceled":
+            logger.info("Scan canceled during execution", extra={"scan_id": scan_id})
+            return []
         content = _prepare_scannable_content(request, raw_content)
         pattern_to_matches = _find_matches(content, request.patterns)
 
+        current_status = get_scan_status(scan_id=scan_id)
+        if current_status == "canceled":
+            logger.info("Scan canceled before match insert", extra={"scan_id": scan_id})
+            return []
         insert_matches(scan_id, pattern_to_matches)
         update_scan_status(scan_id, "completed")
         metrics_registry.inc_scan("completed")
@@ -107,8 +126,8 @@ def execute_scan_job(scan_id: int, request: ScanRequest) -> list[str]:
             all_matches.extend(matches)
 
         return all_matches
-    except Exception:
-        update_scan_status(scan_id, "failed")
+    except Exception as exc:
+        update_scan_failed(scan_id, error_message=str(exc))
         metrics_registry.inc_scan("failed")
         raise
 
@@ -118,6 +137,43 @@ def execute_async_scan_job(scan_id: int, request: ScanRequest) -> None:
         execute_scan_job(scan_id=scan_id, request=request)
     except Exception:
         logger.exception("Async scan job failed", extra={"scan_id": scan_id})
+
+
+def cancel_scan_job(tenant_id: int, scan_id: int) -> bool:
+    status = get_scan_status(scan_id=scan_id, tenant_id=tenant_id)
+    if status is None:
+        raise ScanValidationError("scan not found")
+    if status in {"completed", "failed", "canceled"}:
+        raise ScanValidationError(f"scan in terminal state: {status}")
+    return cancel_scan(tenant_id=tenant_id, scan_id=scan_id)
+
+
+def create_retry_scan_job(tenant_id: int, scan_id: int) -> tuple[int, object, ScanRequest]:
+    status = get_scan_status(scan_id=scan_id, tenant_id=tenant_id)
+    if status is None:
+        raise ScanValidationError("scan not found")
+    if status == "completed":
+        raise ScanValidationError(f"scan in terminal state: {status}")
+    if status not in {"failed", "canceled"}:
+        raise ScanValidationError(f"retry is only allowed for failed or canceled scans (current: {status})")
+
+    payload = get_scan_request_payload(tenant_id=tenant_id, scan_id=scan_id)
+    if payload is None:
+        raise ScanValidationError("scan missing request payload")
+
+    request_payload, _ = payload
+
+    retry_request = ScanRequest.model_validate_json(request_payload)
+    retry_scan_id, created_at = create_scan(
+        tenant_id=tenant_id,
+        source_type=retry_request.source_type,
+        locator_type=retry_request.locator_type,
+        location=retry_request.location,
+        status="queued",
+        request_payload=retry_request.model_dump_json(),
+        retry_of_scan_id=scan_id,
+    )
+    return retry_scan_id, created_at, retry_request
 
 
 def list_scans_details(

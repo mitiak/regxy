@@ -32,6 +32,14 @@ def init_db() -> None:
                 location TEXT NOT NULL,
                 status TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                queued_at TEXT,
+                started_at TEXT,
+                completed_at TEXT,
+                failed_at TEXT,
+                canceled_at TEXT,
+                error_message TEXT,
+                request_payload TEXT,
+                retry_of_scan_id INTEGER,
                 FOREIGN KEY (tenant_id) REFERENCES tenants(id)
             );
 
@@ -44,15 +52,27 @@ def init_db() -> None:
             );
             """
         )
-        _ensure_scans_tenant_column(conn)
+        _ensure_scans_columns(conn)
         _seed_demo_tenants(conn)
 
 
-def _ensure_scans_tenant_column(conn: sqlite3.Connection) -> None:
+def _ensure_scans_columns(conn: sqlite3.Connection) -> None:
     columns = conn.execute("PRAGMA table_info(scans)").fetchall()
     column_names = {column["name"] for column in columns}
-    if "tenant_id" not in column_names:
-        conn.execute("ALTER TABLE scans ADD COLUMN tenant_id INTEGER")
+    required: dict[str, str] = {
+        "tenant_id": "INTEGER",
+        "queued_at": "TEXT",
+        "started_at": "TEXT",
+        "completed_at": "TEXT",
+        "failed_at": "TEXT",
+        "canceled_at": "TEXT",
+        "error_message": "TEXT",
+        "request_payload": "TEXT",
+        "retry_of_scan_id": "INTEGER",
+    }
+    for column_name, column_type in required.items():
+        if column_name not in column_names:
+            conn.execute(f"ALTER TABLE scans ADD COLUMN {column_name} {column_type}")
 
 
 def _seed_demo_tenants(conn: sqlite3.Connection) -> None:
