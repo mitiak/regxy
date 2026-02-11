@@ -344,6 +344,12 @@ curl -X POST http://127.0.0.1:8000/api/v1/scans/1/retry \
 uv run pytest
 ```
 
+Run only end-to-end flow tests:
+
+```bash
+uv run pytest tests/test_e2e_flows.py
+```
+
 ## Docker
 
 1. Build image:
