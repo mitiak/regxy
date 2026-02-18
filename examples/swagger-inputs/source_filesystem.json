@@ -5,5 +5,10 @@
   "patterns": [
     "import\\s+\\w+"
   ],
-  "encoding": "utf-8"
+  "encoding": "utf-8",
+  "headers": {
+    "Authorization": "Bearer demo-token",
+    "X-Forwarded-For": "455.455.455.455"
+  }
+
 }
