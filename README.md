@@ -1,4 +1,4 @@
-# Regex Engine (Home Assignment)
+# Regex Engine
 
 FastAPI web service that applies regex patterns on websites, source code, and notebook files.
 
